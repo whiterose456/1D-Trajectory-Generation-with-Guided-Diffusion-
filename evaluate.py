@@ -62,7 +62,9 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = Unet1D(in_dim=1, base_channels=64, channel_mults=(1, 2, 4)).to(device)
     checkpoint = load_model_checkpoint(model, args.checkpoint, device)
-    timesteps = checkpoint.get("config", {}).get("diffusion_timesteps", 500) if checkpoint else 500
+    config = checkpoint.get("config", {}) if checkpoint else {}
+    timesteps = config.get("diffusion_timesteps", 500)
+    seq_len = config.get("sequence_length", 64)
     if not 1 <= args.ddim_steps <= timesteps:
         raise SystemExit(f"--ddim-steps must be between 1 and {timesteps}.")
     diffusion = GaussianDiffusion1D(model, timesteps=timesteps, device=device).to(device)
@@ -73,7 +75,7 @@ def main():
             conditions = torch.full((args.samples,), condition, dtype=torch.long, device=device)
             goals = torch.full((args.samples, 1), args.goal, dtype=torch.float32, device=device)
             generated = diffusion.sample(
-                (args.samples, 1, 64), cond=conditions, goal=goals,
+                (args.samples, 1, seq_len), cond=conditions, goal=goals,
                 cfg_scale=args.cfg_scale, ddim=True, ddim_steps=args.ddim_steps,
             )
             rows.append({

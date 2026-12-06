@@ -35,13 +35,15 @@ if not os.path.isfile(checkpoint_path):
 def load_diffusion_model(path, target_device):
     model = Unet1D(in_dim=1, base_channels=64, channel_mults=(1, 2, 4)).to(target_device)
     checkpoint = load_model_checkpoint(model, path, target_device)
-    timesteps = checkpoint.get("config", {}).get("diffusion_timesteps", 500) if checkpoint else 500
+    config = checkpoint.get("config", {}) if checkpoint else {}
+    timesteps = config.get("diffusion_timesteps", 500)
+    seq_len = config.get("sequence_length", 64)
     diffusion = GaussianDiffusion1D(model, timesteps=timesteps, device=target_device).to(target_device)
     model.eval()
-    return diffusion, timesteps
+    return diffusion, timesteps, seq_len
 
 
-diffusion, total_timesteps = load_diffusion_model(checkpoint_path, str(device))
+diffusion, total_timesteps, sequence_length = load_diffusion_model(checkpoint_path, str(device))
 st.sidebar.header("Generation parameters")
 style_mapping = {
     "Direct / Linear Smooth": 0,
@@ -71,7 +73,7 @@ with left:
         goals = torch.full((num_samples, 1), goal, dtype=torch.float32, device=device)
         with st.spinner("Sampling trajectories..."):
             generated = diffusion.sample(
-                (num_samples, 1, 64), cond=conditions, goal=goals,
+                (num_samples, 1, sequence_length), cond=conditions, goal=goals,
                 cfg_scale=cfg_scale, ddim=use_ddim, ddim_steps=ddim_steps,
             )
         figure = plot_trajectories(
@@ -86,6 +88,7 @@ with right:
     st.markdown(
         f"- **Backbone:** 1D temporal residual U-Net\n"
         f"- **Diffusion steps:** {total_timesteps}\n"
+        f"- **Sequence length:** {sequence_length}\n"
         f"- **Sampler:** {'DDIM' if use_ddim else 'DDPM'}\n"
         "- **Conditioning:** motion style + scalar goal\n"
         "- **Guidance:** unconditional/conditional denoiser interpolation"
